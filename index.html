@@ -1,0 +1,1075 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>LexiPoly</title>
+  <style>
+    :root {
+      --canvas-top: #fff5f7;
+      --canvas-mid: #fefce8;
+      --canvas-bot: #e6eefc;
+
+      --zone-hud-bg: rgba(255, 255, 255, 0.82);
+      --zone-hud-border: rgba(30, 27, 75, 0.12);
+
+      --zone-stage-bg: rgba(255, 252, 242, 0.92);
+      --zone-stage-border: rgba(255, 77, 141, 0.24);
+
+      --zone-kb-bg: rgba(219, 228, 252, 0.78);
+      --zone-kb-border: rgba(67, 56, 202, 0.18);
+
+      --ink: #1e1b4b;
+      --muted: #5b647a;
+      --pink: #ff4d8d;
+      --cyan: #06b6d4;
+      --amber: #f59e0b;
+      --violet: #7c3aed;
+      --mint: #10b981;
+      --tile-size: clamp(28px, 6.8vw, 56px);
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+    html, body {
+      height: 100dvh; max-height: 100dvh; overflow: hidden; color: var(--ink);
+      font-family: system-ui, -apple-system, sans-serif;
+      touch-action: manipulation;
+      background:
+        radial-gradient(circle at 10% 12%, rgba(255, 77, 141, 0.16), transparent 40%),
+        radial-gradient(circle at 90% 85%, rgba(6, 182, 212, 0.16), transparent 42%),
+        linear-gradient(160deg, var(--canvas-top), var(--canvas-mid) 50%, var(--canvas-bot));
+    }
+    .app {
+      height: 100dvh; max-height: 100dvh; max-width: 1080px; margin: 0 auto;
+      padding:
+        max(6px, env(safe-area-inset-top))
+        clamp(8px, 2.2vw, 24px)
+        calc(max(16px, env(safe-area-inset-bottom)) + 4px);
+      display: grid; grid-template-rows: auto minmax(0, 1fr) auto;
+      gap: clamp(5px, 1.1vh, 12px);
+    }
+
+    .zone-hud {
+      background: var(--zone-hud-bg);
+      border: 1.5px solid var(--zone-hud-border);
+      backdrop-filter: blur(10px);
+      border-radius: 18px;
+      padding: clamp(6px, 1vh, 10px) clamp(10px, 1.8vw, 15px);
+      display: flex; flex-direction: column; gap: 6px;
+      box-shadow: 0 4px 16px rgba(30, 27, 75, 0.05);
+    }
+    header, .controls, .stats, .card-top, .actions, .hints-group, .kb-row { display: flex; gap: 6px; flex-wrap: wrap; }
+    header, .stats, .card-top, .actions { justify-content: space-between; align-items: center; }
+    .board-row { display: flex; align-items: center; gap: 6px; width: 100%; }
+    .brand-logo {
+      display: block;
+      flex: 0 1 auto;
+      width: auto; height: auto;
+      max-width: 50%;
+      object-position: left center;
+      max-height: 26vh;
+      object-fit: contain;
+      border-radius: 12px;
+      background: rgba(255, 255, 255, 0.9);
+      padding: 4px 6px;
+      box-shadow: 0 4px 14px rgba(30, 27, 75, 0.14);
+    }
+    .pill-group {
+      display: inline-flex; background: rgba(241, 245, 249, 0.96); padding: 2px;
+      border-radius: 999px; border: 1.5px solid rgba(30, 27, 75, 0.1);
+    }
+    button { cursor: pointer; border: none; background: transparent; color: var(--ink); font: inherit; border-radius: 999px; touch-action: manipulation; }
+    button:active { transform: scale(0.95); }
+    .pill-group button { padding: 4px 9px; font-size: clamp(0.68rem, 2.5vw, 0.8rem); font-weight: 800; color: var(--muted); white-space: nowrap; }
+    .pill-group button.active { background: linear-gradient(135deg, var(--pink), var(--amber)); color: #fff; }
+    .definition-mode button { font-size: clamp(0.62rem, 2.1vw, 0.74rem); }
+    .card .definition-mode { align-self: flex-end; margin-top: auto; }
+    .definition-mode.hidden { display: none; }
+    .stats {
+      background: rgba(255, 255, 255, 0.75);
+      border-top: 1px dashed rgba(30, 27, 75, 0.12);
+      padding: 5px 10px; border-radius: 12px; font-weight: 700; font-size: clamp(0.74rem, 2.8vw, 0.9rem);
+    }
+    .stats strong { color: var(--violet); }
+    .mini-btn { background: #e2e8f0; padding: 2px 7px; font-size: 0.72rem; font-weight: 800; margin-left: 4px; }
+
+    .zone-stage {
+      background: var(--zone-stage-bg);
+      border: 2px solid var(--zone-stage-border);
+      border-radius: 22px;
+      padding: clamp(7px, 1.4vh, 16px);
+      display: grid; grid-template-rows: minmax(0, 1fr) auto; gap: clamp(5px, 1vh, 10px); min-height: 0;
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.9), 0 8px 24px rgba(255, 77, 141, 0.08);
+    }
+    .board-wrap { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 5px; min-height: 0; }
+    .board { flex: 1 1 0; min-width: 0; display: flex; flex-wrap: wrap; justify-content: flex-start; gap: clamp(4px, 1.2vw, 9px); }
+    .tile {
+      width: var(--tile-size); height: calc(var(--tile-size) * 1.16); border-radius: clamp(10px, 2.2vw, 16px);
+      background: #fff; border: 2.5px solid rgba(124, 58, 237, 0.3); box-shadow: 0 4px 0 rgba(124, 58, 237, 0.16);
+      display: grid; place-items: center; font-weight: 900; font-size: calc(var(--tile-size) * 0.54);
+    }
+    .tile.revealed { border-color: var(--cyan); background: #ecfeff; color: #0e7490; }
+    .tile.solved { border-color: var(--mint); background: #d1fae5; color: #065f46; }
+    .status { font-weight: 900; font-size: clamp(0.76rem, 2.8vw, 0.95rem); min-height: 1.2em; text-align: center; }
+    .card {
+      background: #fff; border: 1.5px solid rgba(30, 27, 75, 0.1);
+      border-radius: 16px; padding: clamp(7px, 1.1vh, 11px) clamp(10px, 2vw, 18px);
+      display: flex; flex-direction: column; gap: 3px;
+    }
+    .card-top { font-size: clamp(0.68rem, 2.4vw, 0.78rem); color: var(--pink); font-weight: 900; text-transform: uppercase; }
+    .tts-btn { background: #e0f2fe; border: 1.5px solid rgba(6, 182, 212, 0.45); padding: 3px 10px; font-size: clamp(0.72rem, 2.6vw, 0.84rem); font-weight: 800; }
+    .definition { font-size: clamp(1.05rem, min(4.6vw, 3vh), 1.6rem); line-height: 1.35; font-weight: 700; }
+    .hint-line { font-size: clamp(0.75rem, 2.8vw, 0.86rem); font-weight: 800; color: var(--violet); min-height: 1.1em; }
+    .gloss-word {
+      border-bottom: 2px dotted rgba(124, 58, 237, 0.7);
+      cursor: help; padding: 0 2px; border-radius: 4px; background: rgba(124, 58, 237, 0.08);
+    }
+    .gloss-word:hover, .gloss-word:focus-visible { background: rgba(250, 204, 21, 0.42); outline: none; }
+    .gloss-tooltip {
+      position: fixed; z-index: 99; pointer-events: none; background: #1e1b4b; color: #fff;
+      font-size: 0.78rem; font-weight: 700; padding: 5px 10px; border-radius: 10px;
+      box-shadow: 0 8px 22px rgba(30, 27, 75, 0.28); white-space: nowrap; opacity: 0; transition: opacity 0.12s ease;
+    }
+    .gloss-tooltip.show { opacity: 1; }
+
+    .zone-dock {
+      background: var(--zone-kb-bg);
+      border: 2px solid var(--zone-kb-border);
+      border-radius: 20px;
+      padding: clamp(6px, 1vh, 11px) clamp(8px, 1.6vw, 14px);
+      display: flex; flex-direction: column; gap: clamp(5px, 0.9vh, 8px);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.75);
+    }
+    .actions { gap: 5px; }
+    .hints-group { gap: 5px; flex: 1 1 auto; }
+    .act-btn {
+      background: rgba(255, 255, 255, 0.94); padding: clamp(5px, 0.9vh, 8px) clamp(8px, 1.8vw, 13px);
+      border-radius: 12px; font-weight: 800; font-size: clamp(0.68rem, 2.5vw, 0.86rem);
+      border: 1.5px solid rgba(67, 56, 202, 0.2); box-shadow: 0 2px 0 rgba(67, 56, 202, 0.14);
+      white-space: nowrap;
+    }
+    .act-btn.next-btn { background: linear-gradient(135deg, var(--pink), var(--amber)); color: #fff; margin-left: auto; border: none; }
+    .keyboard { display: flex; flex-direction: column; gap: clamp(3px, 0.6vh, 6px); align-items: center; }
+    .kb-row { justify-content: center; width: 100%; gap: clamp(3px, 0.9vw, 6px); flex-wrap: nowrap; }
+    .key {
+      flex: 1 1 0; min-width: 0; max-width: 68px; height: clamp(32px, 5vh, 48px); border-radius: clamp(8px, 2vw, 13px);
+      background: #fff; font-weight: 900; font-size: clamp(0.76rem, 3.4vw, 1.02rem);
+      border: 1.8px solid rgba(30, 27, 75, 0.14); box-shadow: 0 2px 0 rgba(30, 27, 75, 0.12);
+    }
+    .key.good { background: #a7f3d0; border-color: var(--mint); }
+    .key.bad { background: #fecdd3; opacity: 0.55; }
+    .key.pressed { transform: scale(0.95); border-color: var(--violet); }
+
+    @media (max-width: 720px) {
+      header { flex-direction: column; align-items: flex-start; }
+      .controls { width: 100%; justify-content: space-between; }
+      .stats { gap: 4px 8px; }
+      .actions { flex-wrap: nowrap; }
+      .hints-group { overflow-x: auto; scrollbar-width: none; }
+      .hints-group::-webkit-scrollbar { display: none; }
+    }
+
+    .site-credit {
+      position: fixed; right: 12px; bottom: max(4px, env(safe-area-inset-bottom));
+      font-size: 0.65rem; font-weight: 500; letter-spacing: 0.02em;
+      color: rgba(30, 27, 75, 0.36); pointer-events: none; user-select: none; z-index: 20;
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <section class="zone-hud">
+      <header>
+        <div class="controls">
+          <div class="pill-group" id="diffGroup">
+            <button data-diff="all" class="active">🌈 All</button>
+            <button data-diff="easy">🌱 Easy</button>
+            <button data-diff="hard">🔥 Hard</button>
+          </div>
+          <div class="pill-group" id="langGroup">
+            <button data-lang="en" class="active">🇬🇧 EN</button>
+            <button data-lang="tr">🇹🇷 TR</button>
+          </div>
+        </div>
+      </header>
+      <div class="stats">
+        <span>🏆 <span id="lblScore">Score</span>: <strong id="score">500</strong></span>
+        <span>🔥 <span id="lblStreak">Streak</span>: <strong id="streak">0</strong></span>
+        <span>💖 <span id="lblLives">Lives</span>: <strong id="lives">6</strong></span>
+        <span>
+          📚 <strong id="poolCount">0/0</strong>
+          <button class="mini-btn" id="resetDeckBtn" title="Reset Deck">🔄</button>
+        </span>
+      </div>
+    </section>
+
+    <section class="zone-stage">
+      <div class="board-wrap">
+        <div class="board-row">
+          <img src="./logo.png" alt="LexiPoly" class="brand-logo" onerror="this.style.display='none'" />
+          <div class="board" id="board"></div>
+        </div>
+        <div class="status" id="status"></div>
+      </div>
+      <div class="card">
+        <div class="card-top">
+          <span id="meta">CATEGORY</span>
+          <button class="tts-btn" id="ttsBtn">🔊 Listen</button>
+        </div>
+        <div class="definition" id="definition"></div>
+        <div class="hint-line" id="hintLine"></div>
+        <div class="pill-group definition-mode" id="defModeGroup" aria-label="Definition language">
+          <button data-defmode="en" class="active">🇬🇧 İngilizce tanımla</button>
+          <button data-defmode="tr">🇹🇷 Türkçe tanımla</button>
+        </div>
+      </div>
+    </section>
+
+    <section class="zone-dock">
+      <div class="actions">
+        <div class="hints-group">
+          <button class="act-btn" id="kwBtn">💡 Clue (-10)</button>
+          <button class="act-btn" id="letterBtn">🔤 Letter (-15)</button>
+          <button class="act-btn" id="crossBtn">🇹🇷 TR (-15)</button>
+        </div>
+        <button class="act-btn next-btn" id="nextBtn">Next ⏭️</button>
+      </div>
+      <div class="keyboard" id="keyboard"></div>
+    </section>
+  </div>
+  <footer class="site-credit" aria-hidden="true">copyright @dcerturk · Çağatay Ertürk</footer>
+
+  <script>
+    (function () {
+      const UI = {
+        en: {
+          all:"🌈 All", easy:"🌱 Easy", hard:"🔥 Hard", score:"Score", streak:"Streak", lives:"Lives",
+          listen:"🔊 Listen", kw:"💡 Clue (-10)", letter:"🔤 Letter (-15)", crossToTr:"🇹🇷 TR (-15)",
+          crossToEn:"🇬🇧 EN (-15)", next:"Next ⏭️", restart:"🔄 New", noPoints:"😅 Not enough points!",
+          deckDone:"🏁 All words in this game played once! Tap 🔄 New.",
+          win:(w)=>`🎉 Awesome! "${w}" solved (+30)`, lose:(w)=>`💥 Out of lives! Word: ${w}`, noGloss:"no gloss"
+        },
+        tr: {
+          all:"🌈 Tümü", easy:"🌱 Kolay", hard:"🔥 Zor", score:"Puan", streak:"Seri", lives:"Can",
+          listen:"🔊 Dinle", kw:"💡 Anahtar (-10)", letter:"🔤 Harf (-15)", crossToTr:"🇹🇷 TR (-15)",
+          crossToEn:"🇬🇧 EN (-15)", next:"Sonraki ⏭️", restart:"🔄 Yeni", noPoints:"😅 Yeterli puan yok!",
+          deckDone:"🏁 Bu oyundaki tüm kelimeler 1 kez soruldu! 🔄 Yeni'ye bas.",
+          win:(w)=>`🎉 Harika! "${w}" bulundu (+30)`, lose:(w)=>`💥 Hak bitti! Kelime: ${w}`, noGloss:"karşılık yok"
+        }
+      };
+
+      const EN_DEFS = {
+        APPLE:"the round fruit of a tree of the rose family, which typically has thin red or green skin and crisp flesh.",
+        WATER:"a colorless, transparent, odorless liquid that forms the seas, lakes, rivers, and rain.",
+        BREAD:"food made of flour, water, and yeast or another leavening agent, mixed together and baked.",
+        HOUSE:"a building for human habitation, especially one that is lived in by a family or small group of people.",
+        TABLE:"a piece of furniture with a flat top and one or more legs, providing a level surface.",
+        CHAIR:"a separate seat for one person, typically with a back and four legs.",
+        DOOR:"a hinged, sliding, or revolving barrier at the entrance to a building, room, or vehicle.",
+        WINDOW:"an opening in the wall or roof of a building or vehicle, fitted with glass.",
+        BOOK:"a written or printed work consisting of pages glued or sewn together along one side.",
+        PEN:"an instrument for writing or drawing with ink.",
+        PHONE:"a telephone.",
+        CLOCK:"a mechanical or electrical device for measuring and indicating time.",
+        LIGHT:"the natural agent that stimulates sight and makes things visible.",
+        NIGHT:"the period of darkness in each twenty-four hours; the time from sunset to sunrise.",
+        MORNING:"the period of time between midnight and noon, especially from sunrise to noon.",
+        SUN:"the star around which the earth orbits.",
+        MOON:"the natural satellite of the earth, visible by reflected light from the sun.",
+        RAIN:"moisture condensed from the atmosphere that falls visibly in separate drops.",
+        WIND:"the perceptible natural movement of the air, especially in the form of a current.",
+        SNOW:"atmospheric water vapor frozen into ice crystals and falling in light white flakes.",
+        TREE:"a woody perennial plant, typically having a single stem or trunk growing to a considerable height.",
+        FLOWER:"the seed-bearing part of a plant, consisting of reproductive organs surrounded by petals.",
+        GRASS:"vegetation consisting of typically short plants with long, narrow leaves.",
+        STONE:"hard solid nonmetallic mineral matter of which rock is made.",
+        FIRE:"combustion or burning, in which substances combine chemically with oxygen and give out light and heat.",
+        FOOD:"any nutritious substance that people or animals eat or drink to maintain life and growth.",
+        MILK:"an opaque white fluid rich in fat and protein, secreted by female mammals.",
+        TEA:"a hot drink made by infusing the dried crushed leaves of the tea plant in boiling water.",
+        COFFEE:"a hot drink made from the roasted and ground seeds of a tropical shrub.",
+        SUGAR:"a sweet crystalline substance obtained from various plants, used to sweeten food and drink.",
+        SALT:"a white crystalline substance that gives seawater its characteristic taste and is used for seasoning.",
+        SOUP:"a liquid dish, typically made by boiling meat, fish, or vegetables, often with stock or milk.",
+        RICE:"a swamp grass widely cultivated as a source of food, especially in Asia.",
+        CHEESE:"a food made from the pressed curds of milk.",
+        EGG:"an oval or round object laid by a female bird, reptile, fish, or invertebrate.",
+        SHOE:"a covering for the foot, typically having a sturdy sole and not reaching above the ankle.",
+        COAT:"an outer garment worn outdoors, having sleeves and typically extending below the hips.",
+        HAT:"a shaped covering for the head worn for warmth, as a fashion item, or as part of a uniform.",
+        SHIRT:"a garment for the upper body, typically with a collar, sleeves, and buttons at the front.",
+        PANTS:"trousers; a garment covering the body from the waist to the ankles.",
+        BAG:"a flexible or semiflexible container with an opening at the top, used for carrying things.",
+        KEY:"a small piece of shaped metal for inserting into a lock to turn the bolt.",
+        MONEY:"a current medium of exchange in the form of coins and banknotes.",
+        COIN:"a flat, disk-shaped piece of metal with an official stamp, used as money.",
+        CARD:"a piece of thick, stiff paper or thin plastic, especially one used for identification or payment.",
+        ROAD:"a wide way leading from one place to another, especially one with a specially prepared surface.",
+        CAR:"a road vehicle, typically with four wheels, powered by an internal combustion engine or electric motor.",
+        BUS:"a large motor vehicle carrying passengers by road, typically one serving the public on a fixed route.",
+        TRAIN:"a series of railroad cars moved as a unit by a locomotive or by integral motors.",
+        BIKE:"a bicycle or motorcycle.",
+        CITY:"a large town.",
+        TOWN:"a built-up area with a name, defined boundaries, and local government, larger than a village.",
+        VILLAGE:"a group of houses and associated buildings, larger than a hamlet and smaller than a town.",
+        PARK:"a large public green area in a town used for recreation.",
+        SCHOOL:"an institution for educating children.",
+        STORE:"a retail establishment selling items to the public.",
+        MARKET:"a regular gathering of people for the purchase and sale of provisions, livestock, and other goods.",
+        BANK:"a financial establishment that invests money deposited by customers and issues loans.",
+        HOTEL:"an establishment providing accommodation, meals, and other services for travelers and tourists.",
+        STATION:"a place or building where a specified activity happens, especially on a railway or bus route.",
+        FRIEND:"a person whom one knows and with whom one has a bond of mutual affection.",
+        FAMILY:"a group of one or more parents and their children living together as a unit.",
+        CHILD:"a young human being below the age of puberty or below the legal age of majority.",
+        DOCTOR:"a qualified practitioner of medicine; a physician.",
+        TEACHER:"a person who teaches, especially in a school.",
+        HAND:"the end part of a person's arm beyond the wrist, including the palm, fingers, and thumb.",
+        FOOT:"the lower extremity of the leg below the ankle, on which a person stands or walks.",
+        HEAD:"the upper part of the human body, or the front or upper part of an animal, containing the brain.",
+        EYE:"each of a pair of globular organs in the head through which people and vertebrate animals see.",
+        EAR:"the organ of hearing and balance in humans and other vertebrates.",
+        HEART:"a hollow muscular organ that pumps the blood through the circulatory system.",
+        SMILE:"a pleased, kind, or amused facial expression in which the corners of the mouth turn up.",
+        LAUGH:"make the spontaneous sounds and movements of the face and body that are the instincts of amusement.",
+        DREAM:"a series of thoughts, images, and sensations occurring in a person's mind during sleep.",
+        VOICE:"the sound produced in a person's larynx and uttered through the mouth, as speech or song.",
+        SONG:"a short poem or other set of words set to music or meant to be sung.",
+        MUSIC:"vocal or instrumental sounds combined in such a way as to produce beauty of form and harmony.",
+        GAME:"a form of play or sport, especially a competitive one played according to rules.",
+        BALL:"a solid or hollow spherical or egg-shaped object used in a game or sport.",
+        TEAM:"a group of players forming one side in a competitive game or sport.",
+        PAPER:"material manufactured in thin sheets from the pulp of wood or other fibrous substances.",
+        MAP:"a diagrammatic representation of an area of land or sea showing physical features and cities.",
+        BOX:"a container with a flat base and sides, typically square or rectangular and having a lid.",
+        CUP:"a small bowl-shaped container for drinking from, typically having a handle.",
+        PLATE:"a flat dish from which food is eaten or served.",
+        SPOON:"an implement consisting of a small, shallow oval or round bowl on a long handle.",
+        KNIFE:"an instrument composed of a blade fixed into a handle, used for cutting or as a weapon.",
+        FORK:"an implement with two or more prongs used for lifting food to the mouth or holding it while cutting.",
+        POT:"a rounded or cylindrical container for cooking or storing food.",
+        PAN:"a metal container used for cooking food in.",
+        BRIDGE:"a structure carrying a road, path, railroad, or canal across a river, ravine, road, or obstacle.",
+        RIVER:"a large natural stream of water flowing in a channel to the sea, a lake, or another such stream.",
+        SEA:"the expanse of salt water that covers most of the earth's surface.",
+        LAKE:"a large body of water surrounded by land.",
+        HILL:"a naturally raised area of land, not as high or craggy as a mountain.",
+        FOREST:"a large area covered chiefly with trees and undergrowth.",
+        GARDEN:"a piece of ground adjoining a house, in which grass, flowers, and shrubs may be grown.",
+        FARM:"an area of land and its buildings, used for growing crops and rearing animals.",
+        CLOUD:"a visible mass of condensed water vapor floating in the atmosphere.",
+        STAR:"a fixed luminous point in the night sky that is a large, remote incandescent body like the sun.",
+        CALENDAR:"a chart or series of pages showing the days, weeks, and months of a particular year.",
+        WEATHER:"the state of the atmosphere at a place and time as regards heat, dryness, sunshine, wind, or rain.",
+        NEIGHBOR:"a person living next door to or very near to the speaker or to another person.",
+        TICKET:"a piece of paper or card that gives the holder a certain right, especially to enter a place or travel.",
+        RECEIPT:"a written or printed statement acknowledging that something has been paid for or received.",
+        LAUNDRY:"clothes and linens that need to be washed or that have been newly washed.",
+        BLANKET:"a large piece of woolen or similar material used as a covering on a bed.",
+        PILLOW:"a rectangular cloth bag stuffed with feathers, foam, or other soft materials, used to support the head.",
+        TOWEL:"a piece of thick absorbent cloth or paper used for drying oneself or wiping things dry.",
+        SOAP:"a substance used with water for washing and cleaning, made of a compound of natural oils or fats.",
+        BRUSH:"an implement with a handle and a block of bristles, used for cleaning, scrubbing, or painting.",
+        COMB:"a strip of plastic, metal, or wood with a row of narrow teeth, used for untangling or arranging hair.",
+        MIRROR:"a surface, typically of glass coated with a metal amalgam, that reflects a clear image.",
+        SHELF:"a flat length of wood or other rigid material, attached to a wall or forming part of a cabinet.",
+        DRAWER:"a box-shaped storage compartment without a lid, made to slide horizontally in and out of a desk.",
+        CURTAIN:"a piece of material suspended from above to form a screen or blind.",
+        CARPET:"a floor covering made from thick woven fabric.",
+        BATTERY:"a container consisting of one or more cells, in which chemical energy is converted into electricity.",
+        CHARGER:"a device for charging a battery or battery-powered equipment.",
+        SCREEN:"the surface on which a picture or data is displayed on a television, computer, or phone.",
+        KEYBOARD:"a panel of keys that operate a computer or typewriter.",
+        MOUSE:"a small handheld device which is moved across a mat or surface to move the cursor on a computer screen.",
+        PRINTER:"a machine for printing text or pictures onto paper, especially one linked to a computer.",
+        CAMERA:"a device for recording visual images in the form of photographs, film, or video signals.",
+        SIGNAL:"a gesture, action, or sound that is used to convey information or instructions.",
+        GROCERY:"items of food sold in a grocery store or supermarket.",
+        BAKERY:"a place where bread and cakes are made and sold.",
+        BUTCHER:"a person whose trade is cutting up and selling meat in a shop.",
+        PHARMACY:"a shop or hospital dispensary where medicinal drugs are prepared and sold.",
+        CLINIC:"an establishment or hospital department where outpatients are given medical treatment or advice.",
+        MEDICINE:"a drug or other preparation for the treatment or prevention of disease.",
+        BANDAGE:"a strip of woven material used to bind up a wound or to protect an injured part of the body.",
+        FEVER:"an abnormally high body temperature, usually accompanied by shivering and headache.",
+        COUGH:"expel air from the lungs with a sudden sharp sound.",
+        ALLERGY:"a damaging immune response by the body to a substance, especially a particular food, pollen, or fur.",
+        APPOINTMENT:"an arrangement to meet someone at a particular time and place.",
+        MEETING:"an assembly of people for a particular purpose, especially for formal discussion.",
+        SALARY:"a fixed regular payment, typically paid on a monthly basis but often expressed as an annual sum.",
+        CONTRACT:"a written or spoken agreement, especially one concerning employment, sales, or tenancy.",
+        DEADLINE:"the latest time or date by which something should be completed.",
+        BUDGET:"an estimate of income and expenditure for a set period of time.",
+        SAVINGS:"the money one has saved, especially through a bank or official scheme.",
+        INVOICE:"a list of goods sent or services provided, with a statement of the sum due for these.",
+        DISCOUNT:"a deduction from the usual cost of something, typically given for prompt or advance payment.",
+        REFUND:"a repayment of a sum of money.",
+        PASSPORT:"an official document issued by a government, certifying the holder's identity and citizenship.",
+        LUGGAGE:"suitcases or other bags in which to pack personal belongings for traveling.",
+        PLATFORM:"a raised level surface on which people or things can stand, especially at a railway station.",
+        DELAY:"a period of time by which something is late or postponed.",
+        ARRIVAL:"the action or process of arriving.",
+        NEIGHBORHOOD:"a district, especially one forming a community within a town or city.",
+        SUBWAY:"an underground electric railroad.",
+        CROSSWALK:"a marked part of a road where pedestrians have right of way to cross.",
+        TRAFFIC:"vehicles moving on a public highway.",
+        PARKING:"the leaving of a vehicle in a particular place for a period of time.",
+        RECIPE:"a set of instructions for preparing a particular dish, including a list of the ingredients required.",
+        INGREDIENT:"any of the foods or substances that are combined to make a particular dish.",
+        SPICE:"an aromatic or pungent vegetable substance used to flavor food.",
+        SAUCE:"a liquid, cream, or semisolid food served with or used in preparing other foods.",
+        OVEN:"an enclosed compartment, usually part of a cooker, for cooking and heating food.",
+        NEIGHBORLY:"characteristic of a good neighbor; friendly and helpful.",
+        HABIT:"a settled or regular tendency or practice, especially one that is hard to give up.",
+        COURAGE:"the ability to do something that frightens one; bravery.",
+        PATIENCE:"the capacity to accept or tolerate delay, trouble, or suffering without getting angry.",
+        CURIOSITY:"a strong desire to know or learn something.",
+        PROMISE:"a declaration or assurance that one will do a particular thing or that a particular thing will happen.",
+        APOLOGY:"a regretful acknowledgement of an offense or failure.",
+        PERMISSION:"the action of consenting to someone doing something or granting authority.",
+        ADVICE:"guidance or recommendations offered with regard to prudent future action.",
+        OPINION:"a view or judgment formed about something, not necessarily based on fact or knowledge.",
+        DECISION:"a conclusion or resolution reached after consideration.",
+        MISTAKE:"an action or judgment that is misguided or wrong.",
+        SOLUTION:"a means of solving a problem or dealing with a difficult situation.",
+        EFFORT:"a vigorous or determined attempt.",
+        PROGRESS:"forward or onward movement toward a destination.",
+        TRADITION:"the transmission of customs or beliefs from generation to generation.",
+        FESTIVAL:"a day or period of celebration, typically for religious reasons.",
+        CEREMONY:"a formal religious or public occasion, especially one celebrating a particular event.",
+        HISTORY:"the study of past events, particularly in human affairs.",
+        LANGUAGE:"the principal method of human communication, consisting of words used in a structured way.",
+        TRANSLATE:"express the sense of words or text in another language.",
+        PRONOUNCE:"make the sound of a word or part of a word in the correct or a particular way.",
+        VOCABULARY:"the body of words used in a particular language.",
+        GRAMMAR:"the whole system and structure of a language or of languages in general.",
+        FLUENCY:"the ability to express oneself easily and articulately."
+      };
+
+      const TR_DEFS = {
+        ELMA:"Gülgillerden bir ağacın genellikle kırmızı veya yeşil kabuklu, sulu meyvesi.",
+        SU:"Renksiz, kokusuz, tatsız, denizleri, gölleri ve yağmuru oluşturan sıvı.",
+        EKMEK:"Un, su ve mayanın yoğrulup pişirilmesiyle yapılan temel besin.",
+        EV:"İçinde yaşanılan yapı, konut.",
+        MASA:"Üzerinde yemek yenilen veya çalışılan düz yüzeyli mobilya.",
+        SANDALYE:"Arkalıklı, tek kişilik oturacak.",
+        KAPI:"Bir yapıya veya odaya giriş çıkışı sağlayan kanatlı bölme.",
+        PENCERE:"Duvarda ışık ve hava girmesi için açılan camlı açıklık.",
+        KITAP:"Ciltlenmiş, basılı veya yazılı yapraklardan oluşan eser.",
+        KALEM:"Yazı yazmaya veya çizim yapmaya yarayan araç.",
+        TELEFON:"Sesli iletişim kurmaya yarayan cihaz.",
+        SAAT:"Zamanı ölçen ve gösteren aygıt.",
+        ISIK:"Cisimleri görmemizi sağlayan fiziksel enerji.",
+        GECE:"Güneşin batmasından doğmasına kadar geçen karanlık süre.",
+        SABAH:"Günün güneş doğmasından öğleye kadarki bölümü.",
+        GUNES:"Dünyanın çevresinde döndüğü ısı ve ışık kaynağı yıldız.",
+        AY:"Dünyanın doğal uydusu.",
+        YAGMUR:"Bulutlardan yeryüzüne düşen su damlaları.",
+        RUZGAR:"Havanın yer değiştirmesiyle oluşan esinti.",
+        KAR:"Soğuk havada buz kristalleri halinde yağan yağış.",
+        AGAC:"Kökü, gövdesi ve dalları bulunan çok yıllık odunsu bitki.",
+        CICEK:"Bitkilerin üreme organlarını taşıyan renkli bölümü.",
+        CIMEN:"İnce yapraklı, yeşil örtü oluşturan bitkiler.",
+        TAS:"Kayaçlardan kopmuş sert mineral parça.",
+        ATES:"Yanma olayıyla ortaya çıkan ısı ve ışık.",
+        YEMEK:"Beslenmek için hazırlanan veya tüketilen şey.",
+        SUT:"Memelilerin yavrularını beslemek için salgıladığı beyaz sıvı.",
+        CAY:"Çay yapraklarının sıcak suda demlenmesiyle hazırlanan içecek.",
+        KAHVE:"Kavrulup öğütülmüş kahve çekirdeklerinden yapılan içecek.",
+        SEKER:"Tatlılık veren kristal yapılı besin maddesi.",
+        TUZ:"Yemeklere tat ve dayanıklılık veren mineral.",
+        CORBA:"Et, sebze veya bakliyatla yapılan sıvı yemek.",
+        PIRINC:"Kabuğu soyulmuş, haşlanarak tüketilen tahıl tanesi.",
+        PEYNIR:"Sütün mayalanmasıyla elde edilen kahvaltılık besin.",
+        YUMURTA:"Kuşların ve bazı hayvanların üreme amacıyla bıraktığı kabuklu cisim.",
+        AYAKKABI:"Ayağı korumak için giyilen ayaktan çıkabilen giyecek.",
+        MONT:"Soğuktan korunmak için üstte giyilen kısa palto.",
+        SAPKA:"Başa giyilen örtü.",
+        GOMLEK:"Yakalı, düğmeli üst giysisi.",
+        PANTOLON:"Belden ayak bileklerine kadar bacakları örten giysi.",
+        CANTA:"Eşya taşımaya yarayan saplı veya askılı kap.",
+        ANAHTAR:"Kilidi açıp kapamaya yarayan metal araç.",
+        PARA:"Alışverişte değişim aracı olarak kullanılan değer.",
+        BOZUK:"Küçük değerli madeni para.",
+        KART:"Kimlik, ödeme veya erişim amaçlı sert levha.",
+        YOL:"İki yer arasında ulaşımı sağlayan şerit.",
+        ARABA:"Motorlu kara taşıtı.",
+        OTOBUS:"Çok sayıda yolcu taşıyan toplu taşıma aracı.",
+        TREN:"Raylar üzerinde giden vagon dizisi.",
+        BISIKLET:"Pedalla hareket eden iki tekerlekli taşıt.",
+        SEHIR:"Nüfusu ve yerleşimi yoğun büyük yerleşim yeri.",
+        KASABA:"Şehirden küçük, köyden büyük yerleşim.",
+        KOY:"Kırsal kesimde küçük yerleşim birimi.",
+        PARK:"Kent içinde dinlenme ve gezi alanı.",
+        OKUL:"Eğitim ve öğretim yapılan kurum.",
+        MAGAZA:"Mal satılan iş yeri.",
+        PAZAR:"Belirli günlerde ürün satılan açık veya kapalı alan.",
+        BANKA:"Para yatırma, kredi ve finans işlemleri yapılan kurum.",
+        OTEL:"Konaklama hizmeti veren tesis.",
+        ISTASYON:"Tren veya otobüslerin durduğu merkez.",
+        ARKADAS:"Birbirine sevgi ve güvenle bağlı kimse.",
+        AILE:"Evlilik ve akrabalık bağlarına dayanan topluluk.",
+        COCUK:"Küçük yaştaki insan.",
+        DOKTOR:"Tıp eğitimi almış hekim.",
+        OGRETMEN:"Ders veren, eğitimci.",
+        EL:"Kolun bilekten sonraki tutma organı.",
+        AYAK:"Bacağın yere basan bölümü.",
+        BAS:"Beyin ve duyu organlarını taşıyan bölüm.",
+        GOZ:"Görme organı.",
+        KULAK:"İşitme ve denge organı.",
+        KALP:"Kanı vücuda pompalayan organ.",
+        GULUSEME:"Sevinç veya hoşnutluk ifade eden yüz hali.",
+        KAHKAHA:"Yüksek sesli, coşkulu gülme.",
+        RUYA:"Uyku sırasında zihinde oluşan görüntüler.",
+        SES:"Titreşimlerin kulağa ulaşan biçimi.",
+        SARKI:"Müzik eşliğinde söylenen eser.",
+        MUZIK:"Seslerin uyumlu düzenlenmesi sanatı.",
+        OYUN:"Kurallı eğlence veya yarışma.",
+        TOP:"Yuvarlak spor veya oyun aracı.",
+        TAKIM:"Ortak amaçla bir arada oynayan grup.",
+        KAGIT:"Yazı yazmaya veya baskıya yarayan ince tabaka.",
+        HARITA:"Yeryüzünün bir bölümünün küçültülmüş çizimi.",
+        KUTU:"Eşya koymaya yarayan kapaklı kap.",
+        FINCAN:"Çay veya kahve içilen kulplu kap.",
+        TABAK:"Yiyecek konulan yayvan kap.",
+        KASIK:"Sıvı veya taneli yiyecek almaya yarayan araç.",
+        BICAK:"Kesmeye yarayan metal araç.",
+        CATAL:"Yiyecekleri batırıp almaya yarayan uçlu araç.",
+        TENCERE:"Yemek pişirilen derin kap.",
+        TAVA:"Kızartma ve soteleme yapılan yayvan kap.",
+        KOPRU:"Akarsu, yol veya vadi üzerinden geçiş sağlayan yapı.",
+        NEHIR:"Denize veya göle dökülen büyük akarsu.",
+        DENIZ:"Karaların çevrelediği büyük tuzlu su kütlesi.",
+        GOL:"Kıyıları karayla çevrili durgun su.",
+        TEPE:"Çevresine göre alçak yükselti.",
+        ORMAN:"Ağaçlarla kaplı geniş alan.",
+        BAHCE:"Ev çevresindeki ekili veya çiçekli alan.",
+        CIFTLIK:"Tarım ve hayvancılık yapılan işletme.",
+        BULUT:"Gökyüzünde asılı su damlacıkları kümesi.",
+        YILDIZ:"Gökyüzünde kendi ışığını yayan gök cismi.",
+        TAKVIM:"Gün, hafta ve ayları gösteren çizelge.",
+        KOMSU:"Evleri veya yerleri yakın olan kimse.",
+        BILET:"Giriş veya yolculuk hakkı veren belge.",
+        FIS:"Ödeme yapıldığını gösteren belge.",
+        CAMASIR:"Yıkanacak veya yıkanmış giysiler.",
+        BATTANIYE:"Yatakta örtünmeye yarayan kalın kumaş.",
+        YASTIK:"Baş altına konulan yumuşak destek.",
+        HAVLU:"Kurulanmaya yarayan emici kumaş.",
+        SABUN:"Temizlikte kullanılan yağ-alkali bileşimi.",
+        FIRCA:"Temizleme veya boyama için kıllı araç.",
+        TARAK:"Saç düzeltmeye yarayan dişli araç.",
+        AYNA:"Görüntüyü yansıtan parlak yüzey.",
+        RAF:"Duvara veya dolaba tutturulan yatay bölme.",
+        CEKMECE:"Sürülerek açılan kutu bölme.",
+        PERDE:"Pencereyi örten kumaş.",
+        HALI:"Yere serilen dokuma örtü.",
+        PIL:"Elektrik enerjisi depolayan üreteç.",
+        SARJ:"Pili enerjiyle dolduran aygıt.",
+        EKRAN:"Görüntülerin yansıtıldığı yüzey.",
+        KLAVYE:"Tuş takımı.",
+        FARE:"Bilgisayar imlecini yönlendiren aygıt.",
+        YAZICI:"Dijital belgeyi kağıda basan aygıt.",
+        KAMERA:"Görüntü kaydeden aygıt.",
+        SINYAL:"Bilgi ileten işaret veya dalga.",
+        BAKKAL:"Temel gıda satan mahalle dükkanı.",
+        FIRIN:"Ekmek ve unlu mamul pişirilen yer.",
+        KASAP:"Et kesip satan esnaf.",
+        ECZANE:"İlaç hazırlanan ve satılan yer.",
+        KLINIK:"Ayakta muayene ve tedavi yapılan merkez.",
+        ILAC:"Hastalığı iyileştirmek veya önlemek için kullanılan madde.",
+        SARGI:"Yarayı sarmaya yarayan bez.",
+        ATES:"Vücut sıcaklığının normalin üzerine çıkması.",
+        OKSURUK:"Solunum yollarını temizleyen ani hava çıkışı.",
+        ALERJI:"Belli maddelere karşı aşırı bağışıklık tepkisi.",
+        RANDEVU:"Kararlaştırılmış buluşma zamanı.",
+        TOPLANTI:"Belirli bir amaçla yapılan görüşme.",
+        MAAS:"Düzenli ödenen çalışma ücreti.",
+        SOZLESME:"Taraflar arasındaki bağlayıcı anlaşma.",
+        SINIR:"Son bitiş noktası veya çizgisi.",
+        BUTCE:"Gelir ve gider planı.",
+        BIRIKIM:"Gelecek için ayrılan para.",
+        FATURA:"Satış veya hizmeti gösteren ödeme belgesi.",
+        INDIRIM:"Fiyattan yapılan düşüş.",
+        IADE:"Alınan şeyi veya parayı geri verme.",
+        PASAPORT:"Yurt dışı geçiş belgesi.",
+        BAGAJ:"Yolculuk eşyaları ve valizler.",
+        PERON:"Yolcuların beklediği yükseltilmiş alan.",
+        GECIKME:"Planlanan zamandan sonra gerçekleşme.",
+        VARIS:"Hedefe ulaşma.",
+        MAHALLE:"Kent içinde sınırları belirlenmiş yerleşim bölümü.",
+        METRO:"Yer altından giden raylı sistem.",
+        GECIT:"Yayaların karşıya geçtiği işaretli yol bölümü.",
+        TRAFIK:"Yollardaki taşıt ve yaya akışı.",
+        OTOPARK:"Araç bırakma alanı.",
+        TARIF:"Yemek yapım adımları ve ölçüleri.",
+        MALZEME:"Bir şeyi oluşturmak için kullanılan öğe.",
+        BAHARAT:"Yiyeceklere aroma veren kurutulmuş bitki.",
+        SOS:"Yemeklere lezzet katan kıvamlı karışım.",
+        ALISKANLIK:"Tekrarla yerleşmiş davranış.",
+        CESARET:"Tehlike karşısında geri durmama gücü.",
+        SABIR:"Bekleme ve zorluklara dayanma gücü.",
+        MERAK:"Bilme ve öğrenme isteği.",
+        SOZ:"Verilen güvence veya konuşulan ifade.",
+        OZUR:"Hata için dileinen bağışlanma.",
+        IZIN:"Bir şeyi yapmaya verilen onay.",
+        TAVSIYE:"Yol gösterici öneri.",
+        GORUS:"Bir konudaki düşünce.",
+        KARAR:"Seçenekler arasından varılan yargı.",
+        HATA:"Yanlış davranış veya sonuç.",
+        COZUM:"Sorunu ortadan kaldıran yol.",
+        CABA:"Bir işi başarmak için harcanan emek.",
+        ILERLEME:"İleriye doğru gelişme.",
+        GELENEK:"Kuşaktan kuşağa aktarılan kültürel miras.",
+        FESTIVAL:"Düzenli yapılan kutlama ve sanat etkinliği.",
+        TOREN:"Resmi veya simgesel kutlama.",
+        TARIH:"Geçmişteki olayları inceleyen bilim.",
+        DIL:"İnsanların anlaşmasını sağlayan göstergeler sistemi.",
+        CEVIRI:"Bir metni başka dile aktarma.",
+        TELAFFUZ:"Sözcüğün seslendirilme biçimi.",
+        KELIME:"Anlamlı en küçük dil birimi."
+      };
+
+      const EN_DAILY_200 = [
+        ["APPLE","Food","fruit","elma"],["WATER","Nature","drink","su"],["BREAD","Food","bakery","ekmek"],["HOUSE","Home","shelter","ev"],["TABLE","Home","furniture","masa"],
+        ["CHAIR","Home","seat","sandalye"],["DOOR","Home","entrance","kapı"],["WINDOW","Home","glass","pencere"],["BOOK","Study","pages","kitap"],["PEN","Study","write","kalem"],
+        ["PHONE","Tech","call","telefon"],["CLOCK","Time","hours","saat"],["LIGHT","Nature","bright","ışık"],["NIGHT","Time","dark","gece"],["MORNING","Time","dawn","sabah"],
+        ["SUN","Space","star","güneş"],["MOON","Space","night","ay"],["RAIN","Weather","drops","yağmur"],["WIND","Weather","breeze","rüzgar"],["SNOW","Weather","winter","kar"],
+        ["TREE","Nature","wood","ağaç"],["FLOWER","Nature","petal","çiçek"],["GRASS","Nature","lawn","çimen"],["STONE","Nature","rock","taş"],["FIRE","Nature","flame","ateş"],
+        ["FOOD","Daily","meal","yemek"],["MILK","Food","dairy","süt"],["TEA","Drink","leaf","çay"],["COFFEE","Drink","bean","kahve"],["SUGAR","Food","sweet","şeker"],
+        ["SALT","Food","seasoning","tuz"],["SOUP","Food","bowl","çorba"],["RICE","Food","grain","pirinç"],["CHEESE","Food","dairy","peynir"],["EGG","Food","shell","yumurta"],
+        ["SHOE","Wear","foot","ayakkabı"],["COAT","Wear","warm","mont"],["HAT","Wear","head","şapka"],["SHIRT","Wear","top","gömlek"],["PANTS","Wear","legs","pantolon"],
+        ["BAG","Object","carry","çanta"],["KEY","Object","lock","anahtar"],["MONEY","Life","coins","para"],["COIN","Life","metal","bozuk para"],["CARD","Life","wallet","kart"],
+        ["ROAD","Travel","street","yol"],["CAR","Travel","drive","araba"],["BUS","Travel","route","otobüs"],["TRAIN","Travel","rails","tren"],["BIKE","Travel","pedal","bisiklet"],
+        ["CITY","Places","urban","şehir"],["TOWN","Places","small","kasaba"],["VILLAGE","Places","rural","köy"],["PARK","Places","green","park"],["SCHOOL","Places","learn","okul"],
+        ["STORE","Places","shop","mağaza"],["MARKET","Places","stall","pazar"],["BANK","Places","vault","banka"],["HOTEL","Travel","stay","otel"],["STATION","Travel","stop","istasyon"],
+        ["FRIEND","People","ally","arkadaş"],["FAMILY","People","kin","aile"],["CHILD","People","kid","çocuk"],["DOCTOR","Work","clinic","doktor"],["TEACHER","Work","class","öğretmen"],
+        ["HAND","Body","palm","el"],["FOOT","Body","step","ayak"],["HEAD","Body","mind","baş"],["EYE","Body","sight","göz"],["EAR","Body","sound","kulak"],
+        ["HEART","Body","pulse","kalp"],["SMILE","Emotion","joy","gülümseme"],["LAUGH","Emotion","humor","kahkaha"],["DREAM","Mind","sleep","rüya"],["VOICE","Sound","speak","ses"],
+        ["SONG","Music","melody","şarkı"],["MUSIC","Arts","rhythm","müzik"],["GAME","Play","rules","oyun"],["BALL","Sports","round","top"],["TEAM","Sports","group","takım"],
+        ["PAPER","Office","sheet","kağıt"],["MAP","Travel","guide","harita"],["BOX","Object","pack","kutu"],["CUP","Kitchen","mug","fincan"],["PLATE","Kitchen","dish","tabak"],
+        ["SPOON","Kitchen","eat","kaşık"],["KNIFE","Kitchen","cut","bıçak"],["FORK","Kitchen","meal","çatal"],["POT","Kitchen","boil","tencere"],["PAN","Kitchen","fry","tava"],
+        ["BRIDGE","Travel","span","köprü"],["RIVER","Nature","flow","nehir"],["SEA","Nature","waves","deniz"],["LAKE","Nature","shore","göl"],["HILL","Nature","slope","tepe"],
+        ["FOREST","Nature","woods","orman"],["GARDEN","Home","plants","bahçe"],["FARM","Work","crops","çiftlik"],["CLOUD","Weather","sky","bulut"],["STAR","Space","glow","yıldız"],
+        ["CALENDAR","Time","dates","takvim"],["WEATHER","Nature","climate","hava durumu"],["NEIGHBOR","People","next door","komşu"],["TICKET","Travel","entry","bilet"],["RECEIPT","Shopping","proof","fiş"],
+        ["LAUNDRY","Home","wash","çamaşır"],["BLANKET","Home","cover","battaniye"],["PILLOW","Home","rest","yastık"],["TOWEL","Bath","dry","havlu"],["SOAP","Bath","clean","sabun"],
+        ["BRUSH","Care","clean","fırça"],["COMB","Care","hair","tarak"],["MIRROR","Home","reflect","ayna"],["SHELF","Home","rack","raf"],["DRAWER","Home","slide","çekmece"],
+        ["CURTAIN","Home","drape","perde"],["CARPET","Home","rug","halı"],["BATTERY","Tech","power","pil"],["CHARGER","Tech","cable","şarj aleti"],["SCREEN","Tech","display","ekran"],
+        ["KEYBOARD","Tech","keys","klavye"],["MOUSE","Tech","click","fare"],["PRINTER","Tech","copy","yazıcı"],["CAMERA","Tech","photo","kamera"],["SIGNAL","Tech","wave","sinyal"],
+        ["GROCERY","Food","aisle","bakkal"],["BAKERY","Food","oven","fırın"],["BUTCHER","Food","meat","kasap"],["PHARMACY","Health","medicine","eczane"],["CLINIC","Health","care","klinik"],
+        ["MEDICINE","Health","dose","ilaç"],["BANDAGE","Health","wrap","sargı"],["FEVER","Health","heat","ateş"],["COUGH","Health","throat","öksürük"],["ALLERGY","Health","react","alerji"],
+        ["APPOINTMENT","Work","schedule","randevu"],["MEETING","Work","agenda","toplantı"],["SALARY","Work","wage","maaş"],["CONTRACT","Work","terms","sözleşme"],["DEADLINE","Work","limit","son tarih"],
+        ["BUDGET","Finance","plan","bütçe"],["SAVINGS","Finance","reserve","birikim"],["INVOICE","Finance","bill","fatura"],["DISCOUNT","Shopping","sale","indirim"],["REFUND","Shopping","return","iade"],
+        ["PASSPORT","Travel","border","pasaport"],["LUGGAGE","Travel","bags","bagaj"],["PLATFORM","Travel","track","peron"],["DELAY","Travel","wait","gecikme"],["ARRIVAL","Travel","land","varış"],
+        ["NEIGHBORHOOD","Places","district","mahalle"],["SUBWAY","Travel","metro","metro"],["CROSSWALK","Traffic","zebra","yaya geçidi"],["TRAFFIC","City","cars","trafik"],["PARKING","City","lot","otopark"],
+        ["RECIPE","Cooking","steps","tarif"],["INGREDIENT","Cooking","item","malzeme"],["SPICE","Cooking","flavor","baharat"],["SAUCE","Cooking","dip","sos"],["OVEN","Kitchen","bake","fırın"],
+        ["NEIGHBORLY","Social","kind","komşuca"],["HABIT","Mind","routine","alışkanlık"],["COURAGE","Mind","bravery","cesaret"],["PATIENCE","Mind","calm","sabır"],["CURIOSITY","Mind","ask","merak"],
+        ["PROMISE","Social","word","söz"],["APOLOGY","Social","sorry","özür"],["PERMISSION","Rules","allow","izin"],["ADVICE","Social","tip","tavsiye"],["OPINION","Mind","view","görüş"],
+        ["DECISION","Mind","choice","karar"],["MISTAKE","Mind","error","hata"],["SOLUTION","Mind","fix","çözüm"],["EFFORT","Work","try","çaba"],["PROGRESS","Growth","step","ilerleme"],
+        ["TRADITION","Culture","custom","gelenek"],["FESTIVAL","Culture","event","festival"],["CEREMONY","Culture","rite","tören"],["HISTORY","Study","past","tarih"],["LANGUAGE","Study","speech","dil"],
+        ["TRANSLATE","Study","convert","çevirmek"],["PRONOUNCE","Study","sound","telaffuz"],["VOCABULARY","Study","words","kelime haznesi"],["GRAMMAR","Study","rules","dilbilgisi"],["FLUENCY","Study","smooth","akıcılık"]
+      ];
+
+      const TR_DAILY_200 = [
+        ["ELMA","Gıda","meyve","apple"],["SU","Doğa","içecek","water"],["EKMEK","Gıda","fırın","bread"],["EV","Yaşam","yuva","house"],["MASA","Ev","mobilya","table"],
+        ["SANDALYE","Ev","oturak","chair"],["KAPI","Ev","giriş","door"],["PENCERE","Ev","cam","window"],["KITAP","Eğitim","sayfa","book"],["KALEM","Eğitim","yazı","pen"],
+        ["TELEFON","Teknoloji","arama","phone"],["SAAT","Zaman","akrep","clock"],["ISIK","Doğa","parlak","light"],["GECE","Zaman","karanlık","night"],["SABAH","Zaman","gündüz","morning"],
+        ["GUNES","Uzay","yıldız","sun"],["AY","Uzay","uydu","moon"],["YAGMUR","Hava","damla","rain"],["RUZGAR","Hava","esinti","wind"],["KAR","Hava","kış","snow"],
+        ["AGAC","Doğa","dal","tree"],["CICEK","Doğa","yaprak","flower"],["CIMEN","Doğa","yeşil","grass"],["TAS","Doğa","kaya","stone"],["ATES","Doğa","alev","fire"],
+        ["YEMEK","Günlük","öğün","food"],["SUT","Gıda","sütlük","milk"],["CAY","İçecek","dem","tea"],["KAHVE","İçecek","çekirdek","coffee"],["SEKER","Gıda","tatlı","sugar"],
+        ["TUZ","Gıda","tat","salt"],["CORBA","Gıda","kase","soup"],["PIRINC","Gıda","tane","rice"],["PEYNIR","Gıda","kahvaltı","cheese"],["YUMURTA","Gıda","kabuk","egg"],
+        ["AYAKKABI","Giyim","ayak","shoe"],["MONT","Giyim","sıcak","coat"],["SAPKA","Giyim","baş","hat"],["GOMLEK","Giyim","yaka","shirt"],["PANTOLON","Giyim","bacak","pants"],
+        ["CANTA","Eşya","taşıma","bag"],["ANAHTAR","Eşya","kilit","key"],["PARA","Yaşam","nakit","money"],["BOZUK","Yaşam","madeni","coin"],["KART","Yaşam","cüzdan","card"],
+        ["YOL","Ulaşım","cadde","road"],["ARABA","Ulaşım","sürüş","car"],["OTOBUS","Ulaşım","hat","bus"],["TREN","Ulaşım","ray","train"],["BISIKLET","Ulaşım","pedal","bike"],
+        ["SEHIR","Yer","kent","city"],["KASABA","Yer","ilçe","town"],["KOY","Yer","kırsal","village"],["PARK","Yer","yeşillik","park"],["OKUL","Eğitim","ders","school"],
+        ["MAGAZA","Alışveriş","dükkan","store"],["PAZAR","Alışveriş","tezgah","market"],["BANKA","Finans","hesap","bank"],["OTEL","Seyahat","konaklama","hotel"],["ISTASYON","Ulaşım","durak","station"],
+        ["ARKADAS","İnsan","dost","friend"],["AILE","İnsan","akraba","family"],["COCUK","İnsan","küçük","child"],["DOKTOR","Meslek","hekim","doctor"],["OGRETMEN","Meslek","eğitim","teacher"],
+        ["EL","Beden","avuç","hand"],["AYAK","Beden","adım","foot"],["BAS","Beden","kafa","head"],["GOZ","Beden","görme","eye"],["KULAK","Beden","duyma","ear"],
+        ["KALP","Beden","nabız","heart"],["GULUSEME","Duygu","sevinç","smile"],["KAHKAHA","Duygu","gülme","laugh"],["RUYA","Zihin","uyku","dream"],["SES","Ses","konuşma","voice"],
+        ["SARKI","Müzik","ezgi","song"],["MUZIK","Sanat","ritim","music"],["OYUN","Eğlence","kural","game"],["TOP","Spor","yuvarlak","ball"],["TAKIM","Spor","ekip","team"],
+        ["KAGIT","Ofis","yaprak","paper"],["HARITA","Seyahat","plan","map"],["KUTU","Eşya","paket","box"],["FINCAN","Mutfak","bardak","cup"],["TABAK","Mutfak","servis","plate"],
+        ["KASIK","Mutfak","çorba","spoon"],["BICAK","Mutfak","kesme","knife"],["CATAL","Mutfak","yemek","fork"],["TENCERE","Mutfak","pişirme","pot"],["TAVA","Mutfak","kızartma","pan"],
+        ["KOPRU","Ulaşım","geçit","bridge"],["NEHIR","Doğa","akarsu","river"],["DENIZ","Doğa","kıyı","sea"],["GOL","Doğa","su","lake"],["TEPE","Doğa","yokuş","hill"],
+        ["ORMAN","Doğa","ağaçlık","forest"],["BAHCE","Ev","çiçeklik","garden"],["CIFTLIK","Tarım","ürün","farm"],["BULUT","Hava","gök","cloud"],["YILDIZ","Uzay","ışık","star"],
+        ["TAKVIM","Zaman","gün","calendar"],["KOMSU","İnsan","yan","neighbor"],["BILET","Seyahat","giriş","ticket"],["FIS","Alışveriş","belge","receipt"],["CAMASIR","Ev","yıkama","laundry"],
+        ["BATTANIYE","Ev","örtü","blanket"],["YASTIK","Ev","uyku","pillow"],["HAVLU","Banyo","kurulama","towel"],["SABUN","Banyo","temizlik","soap"],["FIRCA","Bakım","kıl","brush"],
+        ["TARAK","Bakım","saç","comb"],["AYNA","Ev","yansıma","mirror"],["RAF","Ev","duvar","shelf"],["CEKMECE","Ev","dolap","drawer"],["PERDE","Ev","cam","curtain"],
+        ["HALI","Ev","zemin","carpet"],["PIL","Teknoloji","enerji","battery"],["SARJ","Teknoloji","kablo","charger"],["EKRAN","Teknoloji","görüntü","screen"],["KLAVYE","Teknoloji","tuş","keyboard"],
+        ["FARE","Teknoloji","imleç","mouse"],["YAZICI","Teknoloji","çıktı","printer"],["KAMERA","Teknoloji","fotoğraf","camera"],["SINYAL","Teknoloji","dalga","signal"],["BAKKAL","Gıda","mahalle","grocery"],
+        ["FIRIN","Gıda","ekmek","bakery"],["KASAP","Gıda","et","butcher"],["ECZANE","Sağlık","ilaç","pharmacy"],["KLINIK","Sağlık","muayene","clinic"],["ILAC","Sağlık","tedavi","medicine"],
+        ["SARGI","Sağlık","yara","bandage"],["ATES","Sağlık","sıcaklık","fever"],["OKSURUK","Sağlık","boğaz","cough"],["ALERJI","Sağlık","tepki","allergy"],["RANDEVU","İş","saat","appointment"],
+        ["TOPLANTI","İş","görüşme","meeting"],["MAAS","İş","ücret","salary"],["SOZLESME","Hukuk","anlaşma","contract"],["SINIR","Zaman","son","deadline"],["BUTCE","Finans","plan","budget"],
+        ["BIRIKIM","Finans","tasarruf","savings"],["FATURA","Finans","ödeme","invoice"],["INDIRIM","Alışveriş","fiyat","discount"],["IADE","Alışveriş","geri","refund"],["PASAPORT","Seyahat","kimlik","passport"],
+        ["BAGAJ","Seyahat","valiz","luggage"],["PERON","Seyahat","ray","platform"],["GECIKME","Seyahat","bekleme","delay"],["VARIS","Seyahat","ulaşım","arrival"],["MAHALLE","Yer","semt","neighborhood"],
+        ["METRO","Ulaşım","yeraltı","subway"],["GECIT","Trafik","yaya","crosswalk"],["TRAFIK","Kent","araç","traffic"],["OTOPARK","Kent","park","parking"],["TARIF","Mutfak","adım","recipe"],
+        ["MALZEME","Mutfak","içerik","ingredient"],["BAHARAT","Mutfak","tat","spice"],["SOS","Mutfak","lezzet","sauce"],["ALISKANLIK","Zihin","tekrar","habit"],["CESARET","Duygu","yürek","courage"],
+        ["SABIR","Duygu","bekleme","patience"],["MERAK","Zihin","soru","curiosity"],["SOZ","İnsan","güven","promise"],["OZUR","İnsan","affetme","apology"],["IZIN","Kural","onay","permission"],
+        ["TAVSIYE","İnsan","öneri","advice"],["GORUS","Zihin","fikir","opinion"],["KARAR","Zihin","seçim","decision"],["HATA","Zihin","yanlış","mistake"],["COZUM","Zihin","yanıt","solution"],
+        ["CABA","İş","emek","effort"],["ILERLEME","Gelişim","adım","progress"],["GELENEK","Kültür","adet","tradition"],["FESTIVAL","Kültür","kutlama","festival"],["TOREN","Kültür","resmi","ceremony"],
+        ["TARIH","Eğitim","geçmiş","history"],["DIL","Eğitim","söz","language"],["CEVIRI","Eğitim","karşılık","translate"],["TELAFFUZ","Eğitim","okunuş","pronounce"],["KELIME","Eğitim","sözcük","vocabulary"]
+      ];
+
+      const GLOSS_EN = {
+        the:"belirli", a:"bir", an:"bir", of:"-ın", in:"içinde", on:"üzerinde", to:"-e", for:"için",
+        with:"ile", and:"ve", or:"veya", as:"olarak", at:"-de", by:"ile", from:"-den", into:"içine",
+        out:"dışarı", over:"üzerinde", under:"altında", between:"arasında", around:"etrafında",
+        above:"yukarıda", below:"aşağıda", through:"boyunca", across:"karşısında", without:"-sız",
+        which:"ki", that:"ki", who:"kim", one:"bir", ones:"olanlar", it:"o", its:"onun", they:"onlar",
+        them:"onlara", their:"onların", some:"bazı", any:"herhangi", all:"tüm", each:"her", other:"diğer",
+        another:"başka", more:"daha", most:"en", such:"böyle", very:"çok", especially:"özellikle",
+        usually:"genellikle", typically:"genellikle", often:"sıkça", not:"değil", no:"yok", but:"ama",
+        is:"-dır", are:"-dırlar", was:"idi", were:"idiler", have:"sahip", has:"sahip", make:"yapmak",
+        made:"yapılmış", use:"kullanmak", used:"kullanılan", form:"oluşturmak", formed:"oluşmuş",
+        cover:"örtmek", covering:"örten", contain:"içermek", hold:"tutmak", carry:"taşımak",
+        give:"vermek", put:"koymak", move:"hareket", travel:"seyahat", arrive:"varmak", stand:"durmak",
+        walk:"yürümek", see:"görmek", hear:"duymak", speak:"konuşmak", write:"yazmak", print:"basmak",
+        cook:"pişirmek", bake:"fırınlamak", boil:"kaynatmak", cut:"kesmek", wash:"yıkamak",
+        clean:"temizlemek", dry:"kurutmak", grow:"büyümek", live:"yaşamak", fall:"düşmek",
+        freeze:"donmak", show:"göstermek", display:"ekran", reflect:"yansıtmak", record:"kaydetmek",
+        convert:"dönüştürmek", express:"ifade", accept:"kabul", tolerate:"katlanmak", prevent:"önlemek",
+        treat:"tedavi", serve:"sunmak", new:"yeni", large:"büyük", small:"küçük", long:"uzun",
+        short:"kısa", wide:"geniş", high:"yüksek", thick:"kalın", thin:"ince", heavy:"ağır",
+        light:"ışık/hafif", hard:"sert", soft:"yumuşak", solid:"katı", liquid:"sıvı", clear:"berrak",
+        transparent:"şeffaf", colorless:"renksiz", odorless:"kokusuz", sweet:"tatlı", white:"beyaz",
+        red:"kırmızı", green:"yeşil", dark:"karanlık", bright:"parlak", warm:"ılık", hot:"sıcak",
+        crisp:"gevrek", flat:"düz", round:"yuvarlak", oval:"oval", square:"kare", rectangular:"dikdörtgen",
+        public:"kamusal", official:"resmi", legal:"yasal", natural:"doğal", human:"insani",
+        electrical:"elektrikli", mechanical:"mekanik", abnormal:"anormal", late:"geç",
+        fruit:"meyve", drink:"içecek", bakery:"fırın", shelter:"barınak", furniture:"mobilya",
+        seat:"oturak", entrance:"giriş", glass:"cam", pages:"sayfalar", call:"arama", hours:"saatler",
+        star:"yıldız", night:"gece", drops:"damlalar", breeze:"esinti", winter:"kış", wood:"odun",
+        petal:"yaprak", lawn:"çim", rock:"kaya", flame:"alev", meal:"öğün", dairy:"süt ürünü",
+        leaf:"yaprak", bean:"çekirdek", seasoning:"baharat", bowl:"kase", grain:"tahıl", shell:"kabuk",
+        foot:"ayak", head:"baş", top:"üst", legs:"bacaklar", lock:"kilit", coins:"madeni para",
+        wallet:"cüzdan", street:"sokak", drive:"sürmek", route:"rota", rails:"raylar", pedal:"pedal",
+        urban:"kentsel", rural:"kırsal", learn:"öğrenmek", shop:"dükkan", stall:"tezgah", vault:"kasa",
+        stay:"kalmak", stop:"durak", ally:"müttefik", kin:"akraba", kid:"çocuk", clinic:"klinik",
+        class:"sınıf", step:"adım", mind:"zihin", sight:"görme", sound:"ses", pulse:"nabız", joy:"neşe",
+        humor:"mizah", sleep:"uyku", melody:"ezgi", rhythm:"ritim", rules:"kurallar", group:"grup",
+        sheet:"sayfa", guide:"rehber", pack:"paket", mug:"kupa", dish:"tabak", eat:"yemek", fry:"kızartmak",
+        span:"açıklık", flow:"akış", waves:"dalgalar", shore:"kıyı", slope:"eğim", woods:"koruluk",
+        plants:"bitkiler", crops:"ürünler", sky:"gökyüzü", glow:"parıltı", dates:"tarihler", climate:"iklim",
+        ticket:"bilet", proof:"kanıt", rest:"dinlenme", hair:"saç", rack:"raf", slide:"kızak",
+        drape:"perde", rug:"halı", power:"güç", cable:"kablo", keys:"tuşlar", click:"tıklama",
+        copy:"kopya", photo:"fotoğraf", signal:"sinyal", aisle:"reyon", oven:"fırın", meat:"et",
+        medicine:"ilaç", care:"bakım", dose:"doz", wrap:"sargı", heat:"ısı", throat:"boğaz", react:"tepki",
+        schedule:"program", agenda:"gündem", wage:"ücret", terms:"şartlar", limit:"sınır", plan:"plan",
+        reserve:"yedek", bill:"fatura", sale:"indirim", return:"iade", border:"sınır", bags:"çantalar",
+        track:"hat", wait:"bekleme", land:"iniş", district:"semt", metro:"metro", zebra:"şerit",
+        cars:"araçlar", lot:"alan", steps:"adımlar", item:"öğe", flavor:"lezzet", dip:"sos",
+        kind:"nazik/tür", routine:"rutin", bravery:"cesaret", calm:"sakin", ask:"sormak", word:"söz",
+        sorry:"özür", allow:"izin", tip:"ipucu", view:"görüş", choice:"seçim", error:"hata", fix:"çözüm",
+        try:"denemek", growth:"gelişim", custom:"gelenek", event:"etkinlik", rite:"tören", past:"geçmiş",
+        speech:"konuşma", smooth:"akıcı", skin:"kabuk", flour:"un", yeast:"maya", building:"bina",
+        surface:"yüzey", barrier:"engel", opening:"açıklık", ink:"mürekkep", device:"cihaz", time:"zaman",
+        period:"dönem", moisture:"nem", vapor:"buhar", crystal:"kristal", flake:"tane", trunk:"gövde",
+        substance:"madde", vehicle:"taşıt", engine:"motor", passenger:"yolcu", area:"alan", person:"kişi",
+        parent:"ebeveyn", organ:"organ", blood:"kan", expression:"ifade", mouth:"ağız", poem:"şiir",
+        material:"malzeme", lid:"kapak", handle:"sap", channel:"kanal", earth:"dünya", year:"yıl",
+        clothes:"giysiler", fabric:"kumaş", cell:"hücre", energy:"enerji", cursor:"imleç",
+        machine:"makine", wound:"yara", body:"vücut", fever:"ateş", agreement:"anlaşma", payment:"ödeme",
+        income:"gelir", expense:"gider", identity:"kimlik", suitcase:"valiz", community:"topluluk",
+        system:"sistem"
+      };
+
+      const GLOSS_TR = {
+        bir:"one/a", ağacın:"tree", genellikle:"usually", kırmızı:"red", veya:"or", yeşil:"green",
+        kabuklu:"skinned", sulu:"juicy", meyvesi:"fruit", renksiz:"colorless", kokusuz:"odorless",
+        denizleri:"seas", gölleri:"lakes", yağmuru:"rain", oluşturan:"forming", sıvı:"liquid",
+        un:"flour", mayanın:"yeast", pişirilmesiyle:"baked", yapılan:"made", temel:"basic", besin:"food",
+        içinde:"inside", yapı:"structure", konut:"home", üzerinde:"on", yemek:"food", düz:"flat",
+        mobilya:"furniture", giriş:"entrance", sağlayan:"providing", bölme:"partition", ışık:"light",
+        hava:"air", açılan:"opened", açıklık:"opening", eser:"work", yazı:"writing", araç:"tool",
+        cihaz:"device", zamanı:"time", aygıt:"device", enerji:"energy", güneşin:"sun", kadar:"until",
+        karanlık:"dark", süre:"period", dünyanın:"earth", yıldız:"star", doğal:"natural", su:"water",
+        damlaları:"drops", esinti:"breeze", soğuk:"cold", buz:"ice", yağış:"snow", bitki:"plant",
+        örtü:"cover", sert:"hard", mineral:"mineral", parça:"piece", yanma:"fire", ısı:"heat",
+        şey:"thing", beyaz:"white", çay:"tea", sıcak:"hot", içecek:"drink", tatlılık:"sweet",
+        tat:"taste", sebze:"vegetable", tahıl:"grain", sütün:"milk", elde:"obtained", edilen:"made",
+        kuşların:"birds", cisim:"body", ayak:"foot", giyilen:"worn", giyecek:"wear", başa:"head",
+        giysi:"clothes", eşya:"item", kap:"box", metal:"metal", para:"money", küçük:"small",
+        değerli:"valuable", kimlik:"id", ödeme:"payment", yol:"road", taşıtı:"vehicle", raylar:"rails",
+        hareket:"motion", büyük:"large", yerleşim:"place", kent:"city", alan:"area", okul:"school",
+        mal:"goods", iş:"work", ürün:"product", banka:"bank", otel:"hotel", merkez:"station",
+        insan:"person", hekim:"doctor", öğretmen:"teacher", el:"hand", göz:"eye", kulak:"ear",
+        kalp:"heart", ses:"sound", müzik:"music", oyun:"game", top:"ball", takım:"team", kağıt:"paper",
+        harita:"map", kutu:"box", tabak:"plate", kaşık:"spoon", bıçak:"knife", çatal:"fork",
+        tencere:"pot", tava:"pan", köprü:"bridge", nehir:"river", deniz:"sea", göl:"lake", tepe:"hill",
+        orman:"forest", bahçe:"garden", çiftlik:"farm", bulut:"cloud", takvim:"calendar", komşu:"neighbor",
+        bilet:"ticket", fiş:"receipt", çamaşır:"laundry", battaniye:"blanket", yastık:"pillow",
+        havlu:"towel", sabun:"soap", fırça:"brush", tarak:"comb", ayna:"mirror", raf:"shelf",
+        çekmece:"drawer", perde:"curtain", halı:"carpet", pil:"battery", şarj:"charger", ekran:"screen",
+        klavye:"keyboard", fare:"mouse", yazıcı:"printer", kamera:"camera", sinyal:"signal",
+        bakkal:"grocery", fırın:"bakery", kasap:"butcher", eczane:"pharmacy", klinik:"clinic",
+        ilaç:"medicine", sargı:"bandage", ateş:"fever", öksürük:"cough", alerji:"allergy",
+        randevu:"appointment", toplantı:"meeting", maaş:"salary", sözleşme:"contract", sınır:"limit",
+        bütçe:"budget", birikim:"savings", fatura:"invoice", indirim:"discount", iade:"refund",
+        pasaport:"passport", bagaj:"luggage", peron:"platform", gecikme:"delay", varış:"arrival",
+        mahalle:"neighborhood", metro:"subway", trafik:"traffic", otopark:"parking", tarif:"recipe",
+        malzeme:"ingredient", baharat:"spice", sos:"sauce", alışkanlık:"habit", cesaret:"courage",
+        sabır:"patience", merak:"curiosity", söz:"promise", özür:"apology", izin:"permission",
+        tavsiye:"advice", görüş:"opinion", karar:"decision", hata:"mistake", çözüm:"solution",
+        çaba:"effort", ilerleme:"progress", gelenek:"tradition", festival:"festival", tören:"ceremony",
+        tarih:"history", dil:"language", çeviri:"translate", telaffuz:"pronounce", kelime:"word"
+      };
+
+      const KEYBOARDS = { en:["QWERTYUIOP","ASDFGHJKL","ZXCVBNM"], tr:["ERTYUIOPĞÜ","ASDFGHJKLŞİ","ZXCVBNMÖÇ"] };
+      const LOCALES = { en:"en-US", tr:"tr-TR" };
+
+      const packs = {
+        en: EN_DAILY_200.map(([w, cat, kw, cross], i) => ({
+          id:"en-" + i, diff: i < 100 ? "easy" : "hard", cat, word: w.toUpperCase(),
+          def: EN_DEFS[w.toUpperCase()] || (cat + " word: " + kw + "."),
+          kw: [kw, "starts with " + w[0], w.length + " letters"], tr: cross
+        })),
+        tr: TR_DAILY_200.map(([w, cat, kw, cross], i) => ({
+          id:"tr-" + i, diff: i < 100 ? "easy" : "hard", cat, word: w.toUpperCase(),
+          def: TR_DEFS[w.toUpperCase()] || (cat + " sözcüğü: " + kw + "."),
+          kw: [kw, w[0] + " harfiyle başlar", w.length + " harf"], en: cross
+        }))
+      };
+
+      const state = {
+        lang:"en", defMode:"en", diff:"all", score:500, streak:0, lives:6,
+        done:false, deckExhausted:false, current:null,
+        guessed:new Set(), revealed:new Set(), kwIdx:0, decks:new Map()
+      };
+
+      const el = (id) => document.getElementById(id);
+      const t = () => UI[state.lang];
+      const deckKey = () => state.lang + "_" + state.diff;
+
+      const tip = document.createElement("div");
+      tip.className = "gloss-tooltip";
+      document.body.appendChild(tip);
+
+      function shuffle(arr) {
+        const copy = arr.slice();
+        for (let i = copy.length - 1; i > 0; i--) {
+          const j = Math.floor(Math.random() * (i + 1));
+          const tmp = copy[i]; copy[i] = copy[j]; copy[j] = tmp;
+        }
+        return copy;
+      }
+
+      function getDeck(force) {
+        const key = deckKey();
+        if (!force && state.decks.has(key)) return state.decks.get(key);
+        const base = packs[state.lang] || [];
+        const pool = state.diff === "all" ? base : base.filter((w) => w.diff === state.diff);
+        const deck = { queue: shuffle(pool), total: pool.length, asked: 0 };
+        state.decks.set(key, deck);
+        return deck;
+      }
+
+      function lookupGloss(lang, token) {
+        const clean = token.toLowerCase().replace(/['’]s$/i, "").replace(/[^a-zçğıöşüäöüß-]/gi, "");
+        if (!clean) return null;
+        const dict = lang === "en" ? GLOSS_EN : GLOSS_TR;
+        if (dict[clean]) return dict[clean];
+        const stem = clean.replace(/(ies|ves|ing|ed|es|s|lar|ler|lık|lik|luk|lük)$/i, "");
+        return dict[stem] || null;
+      }
+
+      function normalizeWord(value) {
+        return String(value || "").toLocaleUpperCase("tr-TR")
+          .replace(/İ/g, "I").replace(/ı/g, "I").replace(/Ğ/g, "G")
+          .replace(/Ü/g, "U").replace(/Ş/g, "S").replace(/Ö/g, "O")
+          .replace(/Ç/g, "C").replace(/[^A-Z]/g, "");
+      }
+
+      function getDefinitionForRound(w) {
+        if (state.lang !== "en" || state.defMode !== "tr") return w.def;
+
+        // Match the English answer to its Turkish word, then use its Turkish definition.
+        const match = TR_DAILY_200.find((row) => String(row[3]).toUpperCase() === w.word);
+        if (match && TR_DEFS[match[0]]) return TR_DEFS[match[0]];
+
+        // A fallback for entries whose English cross-reference is written differently.
+        const fallbackKey = normalizeWord(w.tr);
+        return TR_DEFS[fallbackKey] || "Bu kelimenin Türkçe tanımı henüz eklenmedi.";
+      }
+
+      function renderDef(def, lang) {
+        const escapeHTML = (value) => String(value).replace(/[&<>"']/g, (ch) => ({
+          "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+        })[ch]);
+
+        return def.split(/(\s+)/).map((tok) => {
+          if (/^\s+$/.test(tok)) return tok;
+          const gloss = lookupGloss(lang, tok);
+          const safeToken = escapeHTML(tok);
+          // Only make a word interactive when an actual glossary entry exists.
+          // This prevents the misleading "no gloss" tooltip on unsupported words.
+          if (!gloss) return safeToken;
+          return '<span class="gloss-word" tabindex="0" data-tok="' + safeToken +
+            '" data-m="' + escapeHTML(gloss) + '">' + safeToken + '</span>';
+        }).join("");
+      }
+
+      function bindGloss() {
+        const show = (n) => {
+          const r = n.getBoundingClientRect();
+          tip.textContent = n.dataset.tok + " → " + n.dataset.m;
+          tip.style.left = Math.min(window.innerWidth - 12, Math.max(12, r.left + r.width / 2)) + "px";
+          tip.style.top = (r.top > 48 ? r.top - 36 : r.bottom + 8) + "px";
+          tip.classList.add("show");
+        };
+        el("definition").querySelectorAll(".gloss-word").forEach((n) => {
+          n.onmouseenter = n.onfocus = () => show(n);
+          n.onmouseleave = n.onblur = () => tip.classList.remove("show");
+          n.onclick = (e) => { e.stopPropagation(); show(n); };
+        });
+      }
+
+      function applyLabels() {
+        const ui = t();
+        document.documentElement.lang = state.lang;
+        document.querySelector('#diffGroup button[data-diff="all"]').textContent = ui.all;
+        document.querySelector('#diffGroup button[data-diff="easy"]').textContent = ui.easy;
+        document.querySelector('#diffGroup button[data-diff="hard"]').textContent = ui.hard;
+        el("lblScore").textContent = ui.score;
+        el("lblStreak").textContent = ui.streak;
+        el("lblLives").textContent = ui.lives;
+        el("ttsBtn").textContent = ui.listen;
+        el("kwBtn").textContent = ui.kw;
+        el("letterBtn").textContent = ui.letter;
+        el("crossBtn").textContent = state.lang === "en" ? ui.crossToTr : ui.crossToEn;
+        el("defModeGroup").classList.toggle("hidden", state.lang !== "en");
+        document.querySelectorAll("#defModeGroup button").forEach((b) =>
+          b.classList.toggle("active", b.dataset.defmode === state.defMode)
+        );
+        el("nextBtn").textContent = state.deckExhausted ? ui.restart : ui.next;
+      }
+
+      function render() {
+        applyLabels();
+        const w = state.current;
+        if (!w) return;
+        el("score").textContent = state.score;
+        el("streak").textContent = state.streak;
+        el("lives").textContent = state.lives;
+        el("meta").textContent = "🏷️ " + w.cat;
+        const shownDefinition = getDefinitionForRound(w);
+        const glossLanguage = state.lang === "en" && state.defMode === "tr" ? "tr" : state.lang;
+        el("definition").innerHTML = renderDef(shownDefinition, glossLanguage);
+        bindGloss();
+
+        const solved = Array.from(w.word).every((c) => state.guessed.has(c) || state.revealed.has(c));
+        el("board").innerHTML = Array.from(w.word).map((c) => {
+          const show = state.guessed.has(c) || state.revealed.has(c);
+          const cls = solved ? "solved" : (state.revealed.has(c) ? "revealed" : "");
+          return '<div class="tile ' + cls + '">' + (show ? c : "") + '</div>';
+        }).join("");
+
+        el("keyboard").innerHTML = KEYBOARDS[state.lang].map((row) =>
+          '<div class="kb-row">' + Array.from(row).map((c) => {
+            const g = state.guessed.has(c);
+            const cls = g ? (w.word.includes(c) ? "good" : "bad") : "";
+            return '<button class="key ' + cls + '" data-k="' + c + '">' + c + '</button>';
+          }).join("") + '</div>'
+        ).join("");
+        el("keyboard").querySelectorAll(".key").forEach((b) => (b.onclick = () => guess(b.dataset.k)));
+
+        if (solved && !state.done) {
+          state.done = true; state.score += 30; state.streak += 1;
+          el("score").textContent = state.score;
+          el("streak").textContent = state.streak;
+          el("status").textContent = t().win(w.word);
+        }
+      }
+
+      function startRound(resetDeck) {
+        const deck = getDeck(!!resetDeck);
+        el("poolCount").textContent = deck.asked + "/" + deck.total;
+        if (!deck.queue.length) {
+          state.deckExhausted = true; state.done = true;
+          el("board").innerHTML = "";
+          el("definition").textContent = t().deckDone;
+          el("status").textContent = t().deckDone;
+          el("nextBtn").textContent = t().restart;
+          return;
+        }
+        state.deckExhausted = false;
+        state.current = deck.queue.pop();
+        deck.asked += 1;
+        el("poolCount").textContent = deck.asked + "/" + deck.total;
+        state.lives = 6; state.done = false; state.kwIdx = 0;
+        state.guessed.clear(); state.revealed.clear();
+        el("hintLine").textContent = ""; el("status").textContent = "";
+        render();
+      }
+
+      function guess(c) {
+        if (state.done || state.deckExhausted || state.guessed.has(c)) return;
+        state.guessed.add(c);
+        if (!state.current.word.includes(c) && --state.lives <= 0) {
+          state.done = true; state.streak = 0;
+          Array.from(state.current.word).forEach((x) => state.revealed.add(x));
+          el("status").textContent = t().lose(state.current.word);
+        }
+        render();
+      }
+
+      function spend(cost, fn) {
+        if (state.deckExhausted) return;
+        if (state.score < cost) { el("status").textContent = t().noPoints; return; }
+        state.score -= cost; fn(); render();
+      }
+
+      el("kwBtn").onclick = () => spend(10, () => {
+        const k = state.current.kw;
+        el("hintLine").textContent = "💡 " + k[Math.min(state.kwIdx++, k.length - 1)];
+      });
+      el("letterBtn").onclick = () => spend(15, () => {
+        const u = Array.from(state.current.word).filter((c) => !state.guessed.has(c) && !state.revealed.has(c));
+        if (u.length) state.revealed.add(u[Math.floor(Math.random() * u.length)]);
+      });
+      el("crossBtn").onclick = () => spend(15, () => {
+        el("hintLine").textContent = "🌍 " + (state.lang === "en" ? state.current.tr : state.current.en);
+      });
+      el("nextBtn").onclick = () => startRound(state.deckExhausted);
+      el("resetDeckBtn").onclick = () => startRound(true);
+
+      el("ttsBtn").onclick = () => {
+        if (!("speechSynthesis" in window) || !state.current) return;
+        speechSynthesis.cancel();
+        const u = new SpeechSynthesisUtterance(state.current.word.toLowerCase());
+        u.lang = LOCALES[state.lang];
+        speechSynthesis.speak(u);
+      };
+
+      document.addEventListener("click", () => tip.classList.remove("show"));
+      document.querySelectorAll("#langGroup button").forEach((b) => (b.onclick = () => {
+        state.lang = b.dataset.lang;
+        document.querySelectorAll("#langGroup button").forEach((x) => x.classList.toggle("active", x === b));
+        startRound(false);
+      }));
+      document.querySelectorAll("#defModeGroup button").forEach((b) => (b.onclick = () => {
+        state.defMode = b.dataset.defmode;
+        document.querySelectorAll("#defModeGroup button").forEach((x) =>
+          x.classList.toggle("active", x === b)
+        );
+        render();
+      }));
+
+      document.querySelectorAll("#diffGroup button").forEach((b) => (b.onclick = () => {
+        state.diff = b.dataset.diff;
+        document.querySelectorAll("#diffGroup button").forEach((x) => x.classList.toggle("active", x === b));
+        startRound(false);
+      }));
+
+      document.addEventListener("keydown", (e) => {
+        if (e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
+        if (e.key === "Enter" && state.done) return startRound(state.deckExhausted);
+        const k = e.key.toLocaleUpperCase(LOCALES[state.lang]);
+        if (new Set(KEYBOARDS[state.lang].join("")).has(k)) {
+          const btn = el("keyboard").querySelector('[data-k="' + k + '"]');
+          if (btn) { btn.classList.add("pressed"); setTimeout(() => btn.classList.remove("pressed"), 120); }
+          guess(k);
+        }
+      });
+
+      startRound(false);
+    })();
+  </script>
+</body>
+</html>
